@@ -13,6 +13,9 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 
 const UI_URI = "ui://transfer/confirm";
+// SEP-1865: UI リソースの mimeType は素の "text/html" ではなく
+// "text/html;profile=mcp-app" でなければホストに MCP App UI として認識されない。
+const UI_MIME = "text/html;profile=mcp-app";
 
 /**
  * MCP app の UI（HTML）。本物のホストでは sandboxed iframe で描画され、
@@ -51,9 +54,9 @@ const server = new McpServer({ name: "mcp-app-lab", version: "0.0.0" });
 server.registerResource(
   "transfer-confirm-ui",
   UI_URI,
-  { title: "Transfer confirm UI", description: "送金確認の UI テンプレート", mimeType: "text/html" },
+  { title: "Transfer confirm UI", description: "送金確認の UI テンプレート", mimeType: UI_MIME },
   async () => ({
-    contents: [{ uri: UI_URI, mimeType: "text/html", text: confirmUI(1000, "acct_alice") }],
+    contents: [{ uri: UI_URI, mimeType: UI_MIME, text: confirmUI(1000, "acct_alice") }],
   }),
 );
 
@@ -64,11 +67,15 @@ server.registerTool(
     title: "Confirm transfer",
     description: "送金確認のインタラクティブ UI を返す",
     inputSchema: { amount: z.number().describe("金額(円)"), to: z.string().describe("送金先") },
+    // SEP-1865: この _meta が付くと、tool は「MCP App」としてホストに認識される。
+    // ホストは resourceUri が指す ui:// を iframe で描画する。base SDK の primitive に
+    // annotation を1個足すだけで標準に乗る（後方互換な拡張設計）。
+    _meta: { ui: { resourceUri: UI_URI } },
   },
   async ({ amount, to }) => ({
     content: [
       { type: "text", text: `送金確認 UI を表示します: ¥${amount} → ${to}` },
-      { type: "resource", resource: { uri: UI_URI, mimeType: "text/html", text: confirmUI(amount, to) } },
+      { type: "resource", resource: { uri: UI_URI, mimeType: UI_MIME, text: confirmUI(amount, to) } },
     ],
   }),
 );
